@@ -62,14 +62,17 @@ export interface ScannerConfig {
 export interface ScanOptions {
   /** Catalog root to read/write `components.cjs` under (see `App.catalogHome`). */
   catalogHome: string;
-  /** When true, scan and report but don't write any file. */
+  /** When true, don't actually fetch anything or write any file — just report what each component would scan and where it would write. */
   dryRun?: boolean;
   /** How many components to scan at once. */
   concurrency?: number;
   /** Explicit GitHub token (e.g. `--github-token`) — see `githubToken.ts`'s `resolveGithubToken` for the full precedence (this, then `GITHUB_TOKEN`, then a file on disk). Only used by the two GitHub source kinds. */
   githubToken?: string;
+  /** When true, log each component's resolved URL (see `engine.ts`'s `resolveSourceUrl`) before scanning it. */
+  verbose?: boolean;
 }
 
 export type ScanResult =
-  | { componentId: string; ok: true; count: number; filePath: string }
+  /** `count` is only present when the scan actually ran — omitted for a dry-run "would write" result, since no real fetch happened to know it. */
+  | { componentId: string; ok: true; count?: number; filePath: string }
   | { componentId: string; ok: false; error: string };

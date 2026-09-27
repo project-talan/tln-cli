@@ -24,21 +24,11 @@ export const catalogRefreshCommand: CommandModule<GlobalArgv, CatalogRefreshArgv
       catalogHome: argv.catalogHome,
       dryRun: argv.dryRun,
       concurrency: argv.concurrency,
+      verbose: argv.verbose > 0,
       ...(argv.githubToken !== undefined ? { githubToken: argv.githubToken } : {}),
     });
 
-    let failureCount = 0;
-    for (const result of results) {
-      if (!result.ok) {
-        failureCount++;
-        console.error(`${result.componentId}: failed — ${result.error}`);
-      } else if (argv.dryRun) {
-        console.log(`[dry-run] ${result.componentId}: ${result.count} version(s) -> ${result.filePath}`);
-      } else {
-        console.log(`${result.componentId}: wrote ${result.count} version(s) -> ${result.filePath}`);
-      }
-    }
-    if (failureCount > 0) process.exitCode = 1;
+    if (results.some((result) => !result.ok)) process.exitCode = 1;
   },
 };
 

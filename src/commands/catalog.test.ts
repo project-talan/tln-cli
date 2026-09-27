@@ -26,11 +26,15 @@ describe('catalogCommand', () => {
   });
 });
 
+/**
+ * `catalogRefreshCommand` is a thin CLI adapter: it only translates argv into a
+ * `scan()` call and turns the returned results into an exit code. Every actual
+ * report line (settings dump, per-component URL, per-result success/dry-run/
+ * failure) is `scan()`'s own responsibility now — see `util/scanners/index.test.ts`.
+ */
 describe('catalogRefreshCommand', () => {
   beforeEach(() => {
     scanMock.mockReset();
-    vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -47,7 +51,7 @@ describe('catalogRefreshCommand', () => {
 
     await catalogRefreshCommand.handler!(refreshArgv());
 
-    expect(scanMock).toHaveBeenCalledWith(null, { catalogHome: '/fake/catalog-home', dryRun: false, concurrency: 4 });
+    expect(scanMock).toHaveBeenCalledWith(null, { catalogHome: '/fake/catalog-home', dryRun: false, concurrency: 4, verbose: false });
   });
 
   it('splits a colon-delimited targets string into an id array for scan', async () => {
@@ -56,6 +60,14 @@ describe('catalogRefreshCommand', () => {
     await catalogRefreshCommand.handler!(refreshArgv({ targets: 'helm:node' }));
 
     expect(scanMock).toHaveBeenCalledWith(['helm', 'node'], expect.objectContaining({ catalogHome: '/fake/catalog-home' }));
+  });
+
+  it('forwards verbose as a boolean (true when -v is set at all) to scan', async () => {
+    scanMock.mockResolvedValue([]);
+
+    await catalogRefreshCommand.handler!(refreshArgv({ verbose: 2 }));
+
+    expect(scanMock).toHaveBeenCalledWith(null, expect.objectContaining({ verbose: true }));
   });
 
   it('forwards --github-token to scan when given', async () => {
@@ -71,32 +83,28 @@ describe('catalogRefreshCommand', () => {
 
     await catalogRefreshCommand.handler!(refreshArgv());
 
-    expect(scanMock).toHaveBeenCalledWith(null, { catalogHome: '/fake/catalog-home', dryRun: false, concurrency: 4 });
+    expect(scanMock).toHaveBeenCalledWith(null, { catalogHome: '/fake/catalog-home', dryRun: false, concurrency: 4, verbose: false });
     const passedOptions = scanMock.mock.calls[0]![1] as object;
     expect(passedOptions).not.toHaveProperty('githubToken');
   });
 
-  it('logs a success line per successful result and never touches the exit code', async () => {
-    const logSpy = vi.spyOn(console, 'log');
+  it('leaves the exit code untouched when every result succeeds', async () => {
     scanMock.mockResolvedValue([{ componentId: 'helm', ok: true, count: 42, filePath: '/catalog/helm/components.cjs' }]);
 
     await catalogRefreshCommand.handler!(refreshArgv());
 
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('helm: wrote 42 version(s) -> /catalog/helm/components.cjs'));
     expect(process.exitCode).toBeUndefined();
   });
 
-  it('prefixes dry-run result lines with [dry-run]', async () => {
-    const logSpy = vi.spyOn(console, 'log');
-    scanMock.mockResolvedValue([{ componentId: 'helm', ok: true, count: 42, filePath: '/catalog/helm/components.cjs' }]);
+  it('leaves the exit code untouched for a dry-run result (still ok: true)', async () => {
+    scanMock.mockResolvedValue([{ componentId: 'helm', ok: true, filePath: '/catalog/helm/components.cjs' }]);
 
     await catalogRefreshCommand.handler!(refreshArgv({ dryRun: true }));
 
-    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('[dry-run] helm: 42 version(s)'));
+    expect(process.exitCode).toBeUndefined();
   });
 
-  it('logs a failure line per failed result and sets a non-zero exit code', async () => {
-    const errorSpy = vi.spyOn(console, 'error');
+  it('sets a non-zero exit code when any result failed', async () => {
     scanMock.mockResolvedValue([
       { componentId: 'helm', ok: false, error: 'boom' },
       { componentId: 'node', ok: true, count: 1, filePath: '/catalog/node/components.cjs' },
@@ -104,7 +112,6 @@ describe('catalogRefreshCommand', () => {
 
     await catalogRefreshCommand.handler!(refreshArgv());
 
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('helm: failed — boom'));
     expect(process.exitCode).toBe(1);
   });
 });

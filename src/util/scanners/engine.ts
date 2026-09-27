@@ -7,21 +7,36 @@ import { SourceKind, type CatalogEntry, type ScannerConfig, type Source } from '
 import { sortVersionsDescending } from './version.js';
 
 /**
- * Fetches `source.urlSegment` however `source.kind` calls for — the one place
- * that knows how each kind is actually requested: `Json`/`Html` fetch
- * `urlSegment` as-is (it's already a full URL); the GitHub kinds expand it
- * (a plain `owner/repo`) into the real REST API URL before paginating it.
+ * Expands `source.urlSegment` into the actual URL its `kind` will be fetched
+ * from — `Json`/`Html` as-is (it's already a full URL); the GitHub kinds (a
+ * plain `owner/repo`) into the real REST API URL. The single source of truth
+ * for that expansion, shared by `fetchSource` and `index.ts`'s verbose logging
+ * (see `scan`), so both always agree on what a component's "scanned URL" is.
  */
-function fetchSource(source: Source, githubToken?: string): Promise<unknown> {
+export function resolveSourceUrl(source: Source): string {
   switch (source.kind) {
     case SourceKind.Json:
-      return fetchJson(source.urlSegment);
     case SourceKind.Html:
-      return fetchText(source.urlSegment);
+      return source.urlSegment;
     case SourceKind.GithubReleases:
-      return fetchAllGithubReleases(`${GITHUB_API}/repos/${source.urlSegment}/releases`, githubToken);
+      return `${GITHUB_API}/repos/${source.urlSegment}/releases`;
     case SourceKind.GithubTags:
-      return fetchAllGithubTags(`${GITHUB_API}/repos/${source.urlSegment}/tags`, githubToken);
+      return `${GITHUB_API}/repos/${source.urlSegment}/tags`;
+  }
+}
+
+/** Fetches `source.urlSegment` however `source.kind` calls for — the one place that knows how each kind is actually requested (single JSON/HTML fetch vs. paginated GitHub listing). */
+function fetchSource(source: Source, githubToken?: string): Promise<unknown> {
+  const url = resolveSourceUrl(source);
+  switch (source.kind) {
+    case SourceKind.Json:
+      return fetchJson(url);
+    case SourceKind.Html:
+      return fetchText(url);
+    case SourceKind.GithubReleases:
+      return fetchAllGithubReleases(url, githubToken);
+    case SourceKind.GithubTags:
+      return fetchAllGithubTags(url, githubToken);
   }
 }
 

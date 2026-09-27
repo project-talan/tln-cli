@@ -16,8 +16,20 @@ vi.mock('./github.js', () => ({
 const { writeFileMock } = vi.hoisted(() => ({ writeFileMock: vi.fn() }));
 vi.mock('node:fs', () => ({ promises: { writeFile: writeFileMock } }));
 
-import { catalogFilePath, runScanner, runWithConcurrency, writeCatalogFile } from './engine.js';
+import { catalogFilePath, resolveSourceUrl, runScanner, runWithConcurrency, writeCatalogFile } from './engine.js';
 import { SourceKind, type ScannerConfig } from './types.js';
+
+describe('resolveSourceUrl', () => {
+  it('returns urlSegment as-is for json/html sources', () => {
+    expect(resolveSourceUrl({ kind: SourceKind.Json, urlSegment: 'https://example.test/x.json' })).toBe('https://example.test/x.json');
+    expect(resolveSourceUrl({ kind: SourceKind.Html, urlSegment: 'https://example.test/x' })).toBe('https://example.test/x');
+  });
+
+  it('expands owner/repo into the real REST API URL for the github kinds', () => {
+    expect(resolveSourceUrl({ kind: SourceKind.GithubReleases, urlSegment: 'a/b' })).toBe('https://api.github.com/repos/a/b/releases');
+    expect(resolveSourceUrl({ kind: SourceKind.GithubTags, urlSegment: 'a/b' })).toBe('https://api.github.com/repos/a/b/tags');
+  });
+});
 
 describe('runScanner', () => {
   afterEach(() => vi.clearAllMocks());
